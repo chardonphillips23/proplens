@@ -1,0 +1,51 @@
+# Local development: database, API and the saved-search alert worker.
+# Start:      docker compose up --build
+# Seed data:  docker compose run --rm api python -m app.seed
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: proplens
+      POSTGRES_PASSWORD: proplens
+      POSTGRES_DB: proplens
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U proplens -d proplens"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://proplens:proplens@db:5432/proplens
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Apply migrations, then start the server.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    build: ./api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://proplens:proplens@db:5432/proplens
+    depends_on:
+      api:
+        condition: service_healthy
+    # Checks saved searches for new matching listings every 5 minutes.
+    command: python -m app.jobs.alerts --loop --interval 300
+
+volumes:
+  db-data:

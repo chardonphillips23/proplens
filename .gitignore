@@ -1,0 +1,27 @@
+# Secrets
+.env
+*.pem
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node (Stage 3)
+node_modules/
+dist/
+
+# Terraform (Stage 4)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
