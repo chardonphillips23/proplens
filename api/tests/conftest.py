@@ -14,6 +14,7 @@ os.environ.setdefault("JWT_SECRET", "test-secret-value-at-least-16-chars")
 os.environ.setdefault("LOGIN_RATE_LIMIT_PER_MINUTE", "5")
 os.environ.setdefault("DEMO_PASSWORD", "demo-password-123")
 os.environ["EMAIL_BACKEND"] = "console"
+os.environ["AGENT_PROVIDER"] = "mock"  # tests never call a paid AI API
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -55,7 +56,7 @@ def migrated_database():
 @pytest.fixture(autouse=True)
 def clean_tables():
     with SessionLocal() as db:
-        db.execute(text("TRUNCATE alerts, saved_searches, listings, sales, users RESTART IDENTITY CASCADE"))
+        db.execute(text("TRUNCATE deal_memos, alerts, saved_searches, listings, sales, users RESTART IDENTITY CASCADE"))
         db.commit()
     login_limiter.reset()
     yield
@@ -96,7 +97,16 @@ def square(lon: float, lat: float, half_deg: float = 0.01) -> dict:
 
 
 def add_listing(
-    db, lon=CENTER_LON, lat=CENTER_LAT, price=400_000, sqft=2000, beds=3, baths=2.0, listed_at=None, address="1 Test St"
+    db,
+    lon=CENTER_LON,
+    lat=CENTER_LAT,
+    price=400_000,
+    sqft=2000,
+    beds=3,
+    baths=2.0,
+    listed_at=None,
+    address="1 Test St",
+    est_rent=2400,
 ) -> Listing:
     listing = Listing(
         address=address,
@@ -108,7 +118,7 @@ def add_listing(
         baths=baths,
         sqft=sqft,
         year_built=2000,
-        est_rent=2400,
+        est_rent=est_rent,
         listed_at=listed_at or datetime.now(UTC) - timedelta(days=3),
     )
     db.add(listing)

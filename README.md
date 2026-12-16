@@ -14,6 +14,7 @@
 - Comparable-sales verdict for each listing ("4% below nearby sales")
 - Accounts with secure sign-in, and saved searches only their owner can see
 - A background job that emails new matching homes for each saved search, never twice
+- **Deal Scout, an autonomous AI agent** (Claude): every day, and on demand, it searches each saved area, checks comps and rental returns through the app's own tools, and emails a ranked "top deals" memo. Runs in free mock mode without an API key
 - Health check for monitoring, and interactive API docs at `/docs`
 - Runs on AWS: CloudFront + S3 website, ECS Fargate API with blue/green releases and automatic rollback, RDS PostgreSQL, all defined in Terraform
 - Every push to `main` deploys itself after CI; every pull request gets its own preview link
@@ -43,7 +44,7 @@ docker compose up -d db
 cd api
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest          # 39 tests against a real PostGIS database
+pytest          # 55 tests against a real PostGIS database
 ruff check .    # lint
 
 cd ../web
@@ -59,6 +60,7 @@ npm run build      # production build
 | API | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
 | Database | PostgreSQL 16 + PostGIS 3.4 |
 | Auth | argon2 password hashing, JWT access tokens, login rate limiting |
+| AI agent | Claude Messages API with tool use, hand-written agent loop, code-enforced guardrails, mock model for tests |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, MapLibre GL with free OpenFreeMap tiles |
 | Tests | pytest against real PostGIS, Vitest, GitHub Actions CI |
 | Containers | Multi-stage Docker image running as a non-root user, ARM64 on AWS |
@@ -72,7 +74,7 @@ Browser ──HTTPS──> CloudFront ──/──────────> S3 
                        │
                        └──/api/*──> ALB ──> ECS Fargate API (blue/green) ──TLS──> RDS PostgreSQL + PostGIS
                                                  ▲                                 (no internet route)
-                    EventBridge Scheduler ──> alerts worker task (every 15 min) ──> SES email
+                    EventBridge Scheduler ──> worker task (every 15 min): alerts + Deal Scout AI agent ──> Claude API, SES email
 ```
 
 ## Deploy to AWS

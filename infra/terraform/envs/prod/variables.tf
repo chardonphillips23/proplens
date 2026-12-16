@@ -50,3 +50,9 @@ variable "allow_teardown" {
   type        = bool
   default     = false
 }
+
+variable "anthropic_key_parameter_name" {
+  description = "SSM SecureString with the Anthropic API key (demo-up.sh sets it when the parameter exists). Empty: Deal Scout uses mock mode."
+  type        = string
+  default     = ""
+}

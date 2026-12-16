@@ -2,6 +2,7 @@
 
 import type {
   CompsResponse,
+  DealMemo,
   GeoJSONPolygon,
   Listing,
   ListingFilters,
@@ -102,4 +103,8 @@ export const api = {
   createSavedSearch: (name: string, area: GeoJSONPolygon, filters: ListingFilters) =>
     request<SavedSearch>('/saved-searches', { method: 'POST', body: { name, area, filters } }),
   deleteSavedSearch: (id: number) => request<void>(`/saved-searches/${id}`, { method: 'DELETE' }),
+
+  dealMemos: (savedSearchId: number) => request<DealMemo[]>(`/saved-searches/${savedSearchId}/deal-memos`),
+  startDealScout: (savedSearchId: number) =>
+    request<{ status: string; message: string }>(`/saved-searches/${savedSearchId}/deal-scout`, { method: 'POST' }),
 }

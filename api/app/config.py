@@ -46,6 +46,16 @@ class Settings(BaseSettings):
     email_from: str = "alerts@proplens.dev"
     aws_region: str = "us-east-1"
 
+    # Deal Scout AI agent. "auto" uses Claude when ANTHROPIC_API_KEY is set, otherwise the free mock.
+    agent_provider: str = "auto"  # auto | anthropic | mock
+    anthropic_api_key: str | None = None
+    agent_model: str = "claude-haiku-5-5"
+    agent_max_steps: int = 8  # model turns per run, so a confused agent can't loop forever
+    agent_max_tokens_per_run: int = 60_000
+    agent_daily_token_budget: int = 400_000  # across all users; runs stop for the day once spent
+    agent_manual_runs_per_user_per_day: int = 3
+    agent_scout_interval_hours: int = 24  # how often the scheduled run revisits each saved search
+
     # Guardrails on search input, so one request can't ask for the whole table.
     max_page_size: int = 50
     max_polygon_points: int = 500

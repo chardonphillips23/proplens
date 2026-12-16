@@ -33,6 +33,23 @@ resource "aws_iam_role_policy" "execution_secret" {
   policy = data.aws_iam_policy_document.execution_secret.json
 }
 
+# Only when Deal Scout uses Claude: read the one API key parameter.
+data "aws_iam_policy_document" "execution_anthropic_key" {
+  count = local.agents_use_claude ? 1 : 0
+  statement {
+    sid       = "ReadAnthropicKey"
+    actions   = ["ssm:GetParameters"]
+    resources = [local.anthropic_key_parameter_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "execution_anthropic_key" {
+  count  = local.agents_use_claude ? 1 : 0
+  name   = "read-anthropic-key"
+  role   = aws_iam_role.execution.id
+  policy = data.aws_iam_policy_document.execution_anthropic_key[0].json
+}
+
 # Task role for the API: the code itself calls no AWS APIs, so it gets no permissions.
 resource "aws_iam_role" "api_task" {
   name               = "${var.name}-api-task"

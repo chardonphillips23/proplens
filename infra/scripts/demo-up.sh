@@ -51,8 +51,18 @@ fi
 
 terraform -chdir="$PROD" init -input=false -reconfigure -backend-config="bucket=$BUCKET" >/dev/null
 
+# Deal Scout AI agent: use Claude if the API key parameter exists (set-anthropic-key.sh), else mock mode.
+KEY_PARAM=/proplens/anthropic-api-key
+if [ "$(aws ssm describe-parameters --parameter-filters "Key=Name,Values=$KEY_PARAM" --query 'length(Parameters)' --output text)" = "1" ]; then
+  AGENT_VARS=(-var "anthropic_key_parameter_name=$KEY_PARAM")
+  echo "Deal Scout AI agent: Claude (API key found)"
+else
+  AGENT_VARS=()
+  echo "Deal Scout AI agent: free mock mode (run infra/scripts/set-anthropic-key.sh to use Claude)"
+fi
+
 step "Creating the AWS stack (10-20 minutes; billing starts now)"
-terraform -chdir="$PROD" apply -input=false -auto-approve -var api_desired_count=0
+terraform -chdir="$PROD" apply -input=false -auto-approve -var api_desired_count=0 ${AGENT_VARS[@]+"${AGENT_VARS[@]}"}
 
 step "Pointing GitHub Actions at the new stack"
 "$SCRIPTS/set-github-variables.sh" >/dev/null
@@ -65,7 +75,7 @@ RUN_ID=$(gh run list --workflow deploy.yml --event workflow_dispatch --limit 1 -
 gh run watch "$RUN_ID" --exit-status --interval 20
 
 step "Starting the API"
-terraform -chdir="$PROD" apply -input=false -auto-approve -var api_desired_count=1 >/dev/null
+terraform -chdir="$PROD" apply -input=false -auto-approve -var api_desired_count=1 ${AGENT_VARS[@]+"${AGENT_VARS[@]}"} >/dev/null
 
 step "Loading sample homes and the demo account"
 eval "$("$SCRIPTS/env-from-terraform.sh")"
@@ -90,7 +100,8 @@ fi
 
 printf '\n\033[1mPropLens is live:\033[0m %s\n' "$SITE_URL"
 echo "API docs:          $SITE_URL/api/docs"
-echo "Demo sign-in:      click \"Try the demo account\" on the site"
+echo "Demo sign-in:      click \"Use demo account\" on the site"
+echo "AI agent:          Saved searches -> Deal Scout -> Run now"
 if [ "$TIMER" = 1 ]; then
   echo "Automatic teardown at $ENDS ($MINUTES minutes). Keep the Mac awake with the lid open until then."
   echo "Teardown log:      $ROOT/demo-down.log"

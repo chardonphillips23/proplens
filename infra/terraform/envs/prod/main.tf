@@ -93,6 +93,8 @@ module "app" {
   email_backend      = var.email_backend
   email_from         = var.email_from
   alarm_topic_arn    = module.monitoring.topic_arn
+
+  anthropic_key_parameter_name = var.anthropic_key_parameter_name
 }
 
 module "web" {

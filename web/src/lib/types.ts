@@ -91,3 +91,30 @@ export interface SavedSearch {
   created_at: string
   last_checked_at: string
 }
+
+// ---------- Deal Scout (AI agent) ----------
+
+export interface DealPick {
+  listing_id: number
+  rank: number
+  score: number
+  headline: string
+  reasons: string[]
+  risks: string[]
+  address: string
+  price: number
+}
+
+export interface DealMemo {
+  id: number
+  saved_search_id: number
+  created_at: string
+  trigger: 'schedule' | 'manual'
+  status: 'completed' | 'failed'
+  model: string
+  summary: string
+  picks: DealPick[]
+  steps: number
+  input_tokens: number
+  output_tokens: number
+}

@@ -17,6 +17,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -104,3 +105,28 @@ class Alert(Base):
     saved_search_id: Mapped[int] = mapped_column(ForeignKey("saved_searches.id", ondelete="CASCADE"), index=True)
     listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"))
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DealMemo(Base):
+    """One Deal Scout run for a saved search: the agent's ranked picks, plus what the run cost."""
+
+    __tablename__ = "deal_memos"
+    __table_args__ = (
+        CheckConstraint("status IN ('completed', 'failed')", name="ck_deal_memos_status"),
+        CheckConstraint("trigger IN ('schedule', 'manual')", name="ck_deal_memos_trigger"),
+        Index("ix_deal_memos_search_created", "saved_search_id", "created_at"),
+        Index("ix_deal_memos_created", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    saved_search_id: Mapped[int] = mapped_column(ForeignKey("saved_searches.id", ondelete="CASCADE"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    trigger: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(100))
+    summary: Mapped[str] = mapped_column(Text)
+    picks: Mapped[list] = mapped_column(JSONB, default=list)
+    steps: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)

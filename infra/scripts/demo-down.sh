@@ -32,7 +32,8 @@ for name in AWS_DEPLOY_ROLE_ARN AWS_PREVIEW_ROLE_ARN; do
 done
 
 step "Allowing deletion (database protection off, no final snapshot, empty the image registry)"
-terraform -chdir="$PROD" apply -input=false -auto-approve -var allow_teardown=true -var api_desired_count=0 >/dev/null
+terraform -chdir="$PROD" apply -input=false -auto-approve -var allow_teardown=true -var api_desired_count=0 \
+  -var "anthropic_key_parameter_name=$(terraform -chdir="$PROD" output -raw anthropic_key_parameter_name 2>/dev/null || true)" >/dev/null
 
 step "Deleting everything (10-15 minutes)"
 terraform -chdir="$PROD" destroy -input=false -auto-approve -var allow_teardown=true -var api_desired_count=0

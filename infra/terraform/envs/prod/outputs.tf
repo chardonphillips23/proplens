@@ -31,3 +31,8 @@ output "github_variables" {
 output "github_repository" {
   value = var.github_repository
 }
+
+output "anthropic_key_parameter_name" {
+  description = "Empty when Deal Scout runs in mock mode"
+  value       = var.anthropic_key_parameter_name
+}

@@ -11,3 +11,4 @@ argon2-cffi==23.*
 pyjwt==2.*
 shapely==2.*
 boto3==1.*
+anthropic==2.*

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
 import type { GeoJSONPolygon, ListingFilters, SavedSearch } from '../lib/types'
+import { DealScoutPanel } from './DealScout'
 import { Modal } from './Modal'
 
 function describeFilters(f: ListingFilters): string {
@@ -35,7 +36,7 @@ export function SaveSearchDialog(props: {
 
   return (
     <Modal title="Save this search" onClose={props.onClose}>
-      <p className="mb-4 text-sm text-slate-600">We&apos;ll email you when new homes appear in this area that match: {describeFilters(props.filters)}.</p>
+      <p className="mb-4 text-sm text-slate-600">We&apos;ll email you when new homes appear in this area that match: {describeFilters(props.filters)}. Our Deal Scout AI agent also ranks the best deals here every day.</p>
       <form onSubmit={submit} className="flex flex-col gap-3">
         <label htmlFor="search-name" className="text-sm font-medium text-slate-800">
           Name
@@ -65,6 +66,7 @@ export function SaveSearchDialog(props: {
 export function SavedSearchesDialog(props: { onClose: () => void; onLoad: (search: SavedSearch) => void }) {
   const queryClient = useQueryClient()
   const saved = useQuery({ queryKey: ['savedSearches'], queryFn: api.savedSearches })
+  const [scoutFor, setScoutFor] = useState<number | null>(null)
   const remove = useMutation({
     mutationFn: api.deleteSavedSearch,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['savedSearches'] }),
@@ -84,12 +86,21 @@ export function SavedSearchesDialog(props: { onClose: () => void; onLoad: (searc
       {saved.data && saved.data.length > 0 && (
         <ul className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
           {saved.data.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+            <li key={s.id} className="rounded-xl border border-slate-200 p-3">
+              <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate font-semibold text-slate-900">{s.name}</p>
                 <p className="text-[13px] text-slate-600">{describeFilters(s.filters)}</p>
               </div>
               <div className="flex shrink-0 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setScoutFor(scoutFor === s.id ? null : s.id)}
+                  aria-expanded={scoutFor === s.id}
+                  className="h-9 rounded-lg border border-ocean-700 px-3 text-sm font-semibold text-ocean-700"
+                >
+                  Deal Scout
+                </button>
                 <button type="button" onClick={() => props.onLoad(s)} className="h-9 rounded-lg bg-ocean-700 px-3 text-sm font-semibold text-white">
                   Open
                 </button>
@@ -103,6 +114,8 @@ export function SavedSearchesDialog(props: { onClose: () => void; onLoad: (searc
                   Delete
                 </button>
               </div>
+              </div>
+              {scoutFor === s.id && <DealScoutPanel savedSearchId={s.id} />}
             </li>
           ))}
         </ul>

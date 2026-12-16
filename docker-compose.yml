@@ -1,4 +1,4 @@
-# Local development: database, API and the saved-search alert worker.
+# Local development: database, API and the background worker (alerts + Deal Scout AI agent).
 # Start:      docker compose up --build
 # Seed data:  docker compose run --rm api python -m app.seed
 services:
@@ -44,8 +44,9 @@ services:
     depends_on:
       api:
         condition: service_healthy
-    # Checks saved searches for new matching listings every 5 minutes.
-    command: python -m app.jobs.alerts --loop --interval 300
+    # Every 5 minutes: email new matching listings, and run the Deal Scout AI agent on saved
+    # searches that haven't had a memo in 24 hours (Claude if ANTHROPIC_API_KEY is set, else mock).
+    command: python -m app.jobs.worker --loop --interval 300
 
 volumes:
   db-data:

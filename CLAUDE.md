@@ -11,6 +11,7 @@ PropLens is a map-based home search with comps and an investment calculator. It 
 
 ## Layout
 - `api/app/` — FastAPI app. `routers/` = HTTP layer only, `services/` = business logic, `models.py` = tables, `schemas.py` = request/response models.
+- `api/app/agents/` — Deal Scout AI agent: `deal_scout.py` (tools, loop, guardrails), `llm.py` (Claude and mock clients).
 - `api/alembic/` — migrations. Never change the database by hand.
 - `api/tests/` — pytest. Tests run against a real PostGIS database.
 - `web/src/` — React app. `lib/` = API client, money math, URL state (unit-tested); `components/` = UI; `auth/` = sign-in state.
@@ -36,4 +37,5 @@ PropLens is a map-based home search with comps and an investment calculator. It 
 4. Geographic data uses SRID 4326 (longitude, latitude). Distances use `geography` casts so they are in meters.
 5. Never use real listing data scraped from websites. Use `app/seed.py` sample data.
 6. Keep functions small and typed. Explain *why* in comments, not *what*.
-7. Work in phases. Finish and test one stage before starting the next.
+7. Agents only touch data through tools that call `services/`; guardrails live in code, not prompts. Tests never call a paid AI API (use MockClient or a scripted client).
+8. Work in phases. Finish and test one stage before starting the next.

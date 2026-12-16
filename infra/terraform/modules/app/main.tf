@@ -8,6 +8,14 @@ locals {
   account_id = data.aws_caller_identity.current.account_id
   image      = "${var.repository_url}:${var.image_tag}"
 
+  # Deal Scout uses Claude when an API key parameter is configured, otherwise its free mock mode.
+  agents_use_claude = var.anthropic_key_parameter_name != ""
+  anthropic_key_parameter_arn = (
+    local.agents_use_claude
+    ? "arn:aws:ssm:${local.region}:${local.account_id}:parameter/${trimprefix(var.anthropic_key_parameter_name, "/")}"
+    : ""
+  )
+
   # Settings shared by the API and the worker. Secrets come from Secrets Manager, never from here.
   common_environment = [
     { name = "API_PREFIX", value = "/api" },
@@ -21,13 +29,18 @@ locals {
     { name = "EMAIL_BACKEND", value = var.email_backend },
     { name = "EMAIL_FROM", value = var.email_from },
     { name = "AWS_REGION", value = local.region },
+    { name = "AGENT_PROVIDER", value = local.agents_use_claude ? "anthropic" : "mock" },
+    { name = "AGENT_MODEL", value = var.agent_model },
   ]
 
-  common_secrets = [
+  common_secrets = concat([
     { name = "DB_PASSWORD", valueFrom = "${aws_secretsmanager_secret.app.arn}:db_password::" },
     { name = "JWT_SECRET", valueFrom = "${aws_secretsmanager_secret.app.arn}:jwt_secret::" },
     { name = "DEMO_PASSWORD", valueFrom = "${aws_secretsmanager_secret.app.arn}:demo_password::" },
-  ]
+    ], local.agents_use_claude ? [
+    # Read from SSM Parameter Store at task start; never in Terraform state or the task definition.
+    { name = "ANTHROPIC_API_KEY", valueFrom = local.anthropic_key_parameter_arn },
+  ] : [])
 }
 
 resource "aws_cloudwatch_log_group" "app" {
@@ -214,7 +227,7 @@ resource "aws_ecs_task_definition" "worker" {
     essential              = true
     readonlyRootFilesystem = true
     user                   = "10001"
-    command                = ["python", "-m", "app.jobs.alerts"] # one pass, then exit
+    command                = ["python", "-m", "app.jobs.worker"] # alerts + Deal Scout, one pass, then exit
     environment            = local.common_environment
     secrets                = local.common_secrets
     logConfiguration = {
@@ -289,7 +302,7 @@ resource "aws_ecs_service" "api" {
 }
 
 # ---------------------------------------------------------------------------------------------
-# Alerts worker: a short task every few minutes instead of an always-on container (~80% cheaper).
+# Background worker (saved-search alerts + Deal Scout AI agent): a short task every few minutes instead of an always-on container (~80% cheaper).
 # The schedule points at the task family without a revision, so RunTask always uses the newest one.
 # ---------------------------------------------------------------------------------------------
 

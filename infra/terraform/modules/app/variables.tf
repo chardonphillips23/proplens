@@ -137,3 +137,15 @@ variable "log_retention_days" {
 variable "alarm_topic_arn" {
   type = string
 }
+
+variable "anthropic_key_parameter_name" {
+  description = "SSM SecureString holding the Anthropic API key for Deal Scout. Empty: the agent runs in free mock mode."
+  type        = string
+  default     = ""
+}
+
+variable "agent_model" {
+  description = "Claude model for Deal Scout"
+  type        = string
+  default     = "claude-haiku-5-5"
+}

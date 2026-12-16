@@ -14,17 +14,18 @@ PropLens is set up to run **only when you're demoing it**. One command builds ev
 3. GitHub CLI: `gh auth login` (you already did this for pushing).
 4. Your alert email:
    ```bash
-   cd ~/Desktop/proplens/infra/terraform/bootstrap
+   cd "$HOME/Desktop/Web App Prop Lens with Autonomous A.I agent build for portfolio/proplens/infra/terraform/bootstrap"
    cp terraform.tfvars.example terraform.tfvars   # put your email in it
    ```
-5. The first `demo-up.sh` run creates the state bucket, the alerts email topic and a **$10/month budget**. These stay between demos and are free. **Click the AWS confirmation email** once.
+5. Optional, for the **Deal Scout AI agent** to use Claude instead of its free mock mode: get an API key at console.anthropic.com, then run `infra/scripts/set-anthropic-key.sh` and paste it at the hidden prompt. It's stored encrypted in AWS (SSM Parameter Store, free), never in a file.
+6. The first `demo-up.sh` run creates the state bucket, the alerts email topic and a **$10/month budget**. These stay between demos and are free. **Click the AWS confirmation email** once.
 
 ## Every demo
 ```bash
-cd ~/Desktop/proplens
+cd "$HOME/Desktop/Web App Prop Lens with Autonomous A.I agent build for portfolio/proplens"
 infra/scripts/demo-up.sh --minutes 60     # or --minutes 30
 ```
-When it prints **"PropLens is live"**, open the link and click **Try the demo account**. Keep the Mac awake with the lid open until the timer runs the teardown (the log is in `demo-down.log`).
+When it prints **"PropLens is live"**, open the link and click **Use demo account**. Keep the Mac awake with the lid open until the timer runs the teardown (the log is in `demo-down.log`).
 
 Finished early? Run `infra/scripts/demo-down.sh`. It also cancels the timer.
 

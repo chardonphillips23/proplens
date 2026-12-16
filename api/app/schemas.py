@@ -149,3 +149,36 @@ class SavedSearchOut(BaseModel):
     filters: ListingFilters
     created_at: datetime
     last_checked_at: datetime
+
+
+# ---------- Deal Scout (AI agent) ----------
+
+
+class DealPick(BaseModel):
+    listing_id: int
+    rank: int
+    score: int = Field(ge=0, le=100)
+    headline: str
+    reasons: list[str]
+    risks: list[str]
+    address: str
+    price: int
+
+
+class DealMemoOut(BaseModel):
+    id: int
+    saved_search_id: int
+    created_at: datetime
+    trigger: str
+    status: str
+    model: str
+    summary: str
+    picks: list[DealPick]
+    steps: int
+    input_tokens: int
+    output_tokens: int
+
+
+class DealScoutQueued(BaseModel):
+    status: str = "queued"
+    message: str
