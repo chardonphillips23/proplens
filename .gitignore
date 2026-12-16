@@ -22,6 +22,8 @@ dist/
 *.tfvars
 !*.tfvars.example
 crash.log
+.demo-timer.pid
+demo-down.log
 
 # OS / editors
 .DS_Store

@@ -9,15 +9,10 @@ variable "github_repository" {
   default     = "chardonphillips23/proplens"
 }
 
-variable "alert_email" {
-  description = "Budget warnings and alarms go here"
-  type        = string
-}
-
-variable "monthly_budget_usd" {
-  description = "Budget alert threshold. Alerts only: AWS doesn't stop resources when it's reached."
+variable "reminder_every_minutes" {
+  description = "Email a still-running reminder this often while the stack exists"
   type        = number
-  default     = 60
+  default     = 120
 }
 
 variable "api_desired_count" {

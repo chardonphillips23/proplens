@@ -1,4 +1,5 @@
-# PropLens production on AWS: the "lean ECS" design (about $50-55/month while running).
+# PropLens production on AWS: the "lean ECS" design (about $0.07/hour while running).
+# Built for demo-only use: infra/scripts/demo-up.sh creates it, demo-down.sh removes it.
 # See docs/adr/0004-aws-hosting-design.md for the choices and their trade-offs.
 
 data "aws_caller_identity" "current" {}
@@ -56,12 +57,11 @@ module "database" {
 }
 
 module "monitoring" {
-  source             = "../../modules/monitoring"
-  name               = local.name
-  account_id         = local.account_id
-  alert_email        = var.alert_email
-  monthly_budget_usd = var.monthly_budget_usd
-  db_identifier      = module.database.identifier
+  source                 = "../../modules/monitoring"
+  name                   = local.name
+  account_id             = local.account_id
+  db_identifier          = module.database.identifier
+  reminder_every_minutes = var.reminder_every_minutes
 }
 
 module "app" {

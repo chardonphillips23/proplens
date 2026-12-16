@@ -6,15 +6,18 @@ variable "account_id" {
   type = string
 }
 
-variable "alert_email" {
-  description = "Receives budget warnings and alarms"
+variable "alerts_topic_name" {
+  description = "SNS topic created by the bootstrap stack"
   type        = string
-}
-
-variable "monthly_budget_usd" {
-  type = number
+  default     = "proplens-alerts"
 }
 
 variable "db_identifier" {
   type = string
+}
+
+variable "reminder_every_minutes" {
+  description = "How often to email while the stack exists"
+  type        = number
+  default     = 120
 }

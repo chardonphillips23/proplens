@@ -1,77 +1,49 @@
-# Deploying PropLens to AWS
+# Running PropLens on AWS (demo mode)
 
-About 45 minutes the first time, most of it waiting for AWS. Everything after that is a `git push`.
+PropLens is set up to run **only when you're demoing it**. One command builds everything, and it removes itself after the time you choose. While it's up it costs about **$0.07 an hour**. A one-hour demo, including build and teardown time, costs well under $1.
 
-**Cost:** about $50–55/month while it's running (see ADR 0004). On a Free-plan account this comes out of your credits; AWS doesn't charge your card unless you upgrade to a paid plan. A budget alarm emails you at 50% and 80% of `monthly_budget_usd`.
+| | Time | What happens |
+|---|---|---|
+| `demo-up.sh` | 25–35 min | Creates the AWS stack, builds and releases the app through GitHub Actions, loads sample data, prints the link |
+| Demo | 30 or 60 min | Live at `https://<something>.cloudfront.net` (new link each time) |
+| `demo-down.sh` | 10–15 min | Runs by itself when the timer ends; deletes everything that costs money |
 
-## 0. One-time tools (Mac)
-```bash
-brew install awscli jq gh hashicorp/tap/terraform
-terraform version   # 1.11 or newer
-```
+## One-time setup (Mac)
+1. Tools: `brew install awscli jq gh hashicorp/tap/terraform` (Terraform must be 1.11 or newer).
+2. AWS account: create it (Free plan) and **turn on MFA for the root user**. In IAM, create your own admin user (for example `cj-admin`, `AdministratorAccess` policy, MFA on) and an access key for the command line. Run `aws configure` and choose region `us-east-1`. Check with `aws sts get-caller-identity`.
+3. GitHub CLI: `gh auth login` (you already did this for pushing).
+4. Your alert email:
+   ```bash
+   cd ~/Desktop/proplens/infra/terraform/bootstrap
+   cp terraform.tfvars.example terraform.tfvars   # put your email in it
+   ```
+5. The first `demo-up.sh` run creates the state bucket, the alerts email topic and a **$10/month budget**. These stay between demos and are free. **Click the AWS confirmation email** once.
 
-## 1. AWS account and CLI sign-in
-1. Create the AWS account (Free plan), sign in as root, and **turn on MFA for root**.
-2. In IAM, create a user for yourself (for example `cj-admin`) with the `AdministratorAccess` policy and MFA. Don't use root for day-to-day work.
-3. Create an access key for that user (IAM → user → Security credentials → "Command Line Interface"), then on your Mac run `aws configure` and choose region `us-east-1`. You type the key into the AWS CLI yourself; it never goes in this repo.
-4. Check: `aws sts get-caller-identity`
-
-## 2. State bucket (once per AWS account)
-```bash
-cd infra/terraform/bootstrap
-terraform init && terraform apply
-# note the output: state_bucket = "proplens-tfstate-<account id>"
-```
-
-## 3. Create the production stack
-```bash
-cd ../envs/prod
-cp terraform.tfvars.example terraform.tfvars   # set alert_email; keep api_desired_count = 0 for now
-terraform init -backend-config="bucket=proplens-tfstate-<account id>"
-terraform plan    # read it: ~60 resources, nothing destroyed
-terraform apply   # 10–20 minutes; CloudFront is the slow part
-```
-Then **click the confirmation link** AWS emails to `alert_email`, or alarms won't reach you.
-
-## 4. Connect GitHub to the stack
+## Every demo
 ```bash
 cd ~/Desktop/proplens
-gh auth status                                  # signed in as chardonphillips23
-infra/scripts/set-github-variables.sh           # copies Terraform outputs into repo variables
+infra/scripts/demo-up.sh --minutes 60     # or --minutes 30
 ```
+When it prints **"PropLens is live"**, open the link and click **Try the demo account**. Keep the Mac awake with the lid open until the timer runs the teardown (the log is in `demo-down.log`).
 
-## 5. First release
-1. GitHub → **Actions → Deploy → Run workflow** (branch `main`). It builds the ARM64 image, pushes it to ECR, runs database migrations, and rolls out the API.
-2. Start the API: in `terraform.tfvars` set `api_desired_count = 1`, then `terraform apply`.
-3. Load the sample data and demo account (once):
-   ```bash
-   eval "$(infra/scripts/env-from-terraform.sh)"
-   infra/scripts/ecs.sh run python -m app.seed
-   ```
-4. Open the site: `terraform -chdir=infra/terraform/envs/prod output site_url`
+Finished early? Run `infra/scripts/demo-down.sh`. It also cancels the timer.
 
-From now on, every push to `main` that passes CI deploys itself, and every pull request gets a preview link in a comment.
+## The safety nets
+1. **The timer** runs `demo-down.sh` by itself after the chosen minutes.
+2. **The reminder email**: every 2 hours that the app exists, AWS emails you "PropLens is still running". If the Mac went to sleep and the timer didn't fire, that's your cue to run `demo-down.sh`.
+3. **The budget**: emails at $5 and $8 spent in a month, and if the month is forecast to pass $10.
+4. **Check any time**: `infra/scripts/demo-down.sh` prints "Nothing is running" if the app is already off.
 
-## Everyday commands
+## While it's running
 | What | Command |
 |---|---|
-| Watch API logs | `aws logs tail /ecs/proplens-prod --follow --filter-pattern '-"GET /api/health"'` |
-| Run a one-off command | `infra/scripts/ecs.sh run python -m app.seed --reset` |
-| Roll back | Re-run an earlier successful **Deploy** run (it reuses that commit's image) |
-| Rotate all passwords | bump `secrets_version` in tfvars, `terraform apply`, then re-run Deploy so tasks pick them up |
+| Watch API logs | `aws logs tail /ecs/proplens-prod --follow` |
+| Run a one-off command | `eval "$(infra/scripts/env-from-terraform.sh)" && infra/scripts/ecs.sh run python -m app.seed --reset` |
+| Ship a code change | `git push`: CI runs, then the Deploy workflow does a blue/green release |
 
-## Tear down (stop all charges) and rebuild
-```bash
-cd infra/terraform/envs/prod
-# in terraform.tfvars: allow_teardown = true
-terraform apply      # turns off deletion protection
-terraform destroy
-```
-The state bucket stays (pennies). To rebuild, set `allow_teardown = false`, `api_desired_count = 0`, and repeat steps 3–5. CloudFront gets a new URL each rebuild.
+Between demos, pushes still run CI. Deploy and preview skip themselves, because `demo-down.sh` removes the AWS settings from GitHub.
 
 ## If something goes wrong
-- **Deploy workflow skipped:** repository variables aren't set yet (step 4).
-- **`Not authorized to perform sts:AssumeRoleWithWebIdentity`:** the job must run in the `production` environment, from this repository.
-- **Migration task failed:** the error prints the CloudWatch log stream; `aws logs tail /ecs/proplens-prod --since 30m`.
-- **Rollout rolled back:** ECS events are printed in the job log; the previous version kept serving.
-- **`EntityAlreadyExists` for the GitHub OIDC provider:** set `create_github_oidc_provider = false`.
+- **`demo-up.sh` stopped partway:** fix the error and run it again (Terraform picks up where it left off), or run `demo-down.sh` to remove what was created.
+- **Deploy run failed:** open it in the Actions tab. Migration and rollout errors include the ECS events and log location.
+- **`EntityAlreadyExists` for the GitHub OIDC provider:** add `-var create_github_oidc_provider=false` to the `terraform apply` lines in `demo-up.sh`.

@@ -9,6 +9,11 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      smoke_test:
+        description: Check the live site at the end (demo-up.sh turns this off for its first deploy, before the API is started)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -124,6 +129,7 @@ jobs:
             --paths "/" "/index.html" "/favicon.svg" --query Invalidation.Id --output text
 
       - name: Smoke test the live site
+        if: github.event_name != 'workflow_dispatch' || inputs.smoke_test
         env:
           SITE_URL: ${{ vars.SITE_URL }}
         run: |

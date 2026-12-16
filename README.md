@@ -76,7 +76,7 @@ Browser ──HTTPS──> CloudFront ──/──────────> S3 
 ```
 
 ## Deploy to AWS
-See [`docs/DEPLOY.md`](docs/DEPLOY.md). About $50–55/month while running; tear down and rebuild with Terraform in ~15 minutes.
+Demo mode: `infra/scripts/demo-up.sh --minutes 60` builds the whole stack (~30 minutes), prints the link, and tears itself down when time is up. About $0.07/hour while running. Details: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Docs
 - `docs/adr/` — architecture decisions and why they were made

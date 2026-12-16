@@ -1,5 +1,8 @@
-# One-time setup: the S3 bucket that stores Terraform state for every environment.
-# Run this once with local state, then every other stack keeps its state in this bucket.
+# One-time setup for the pieces that stay when the app is torn down between demos. All of them are free
+# or cost pennies:
+#   - the S3 bucket that stores Terraform state for every environment
+#   - the alerts email topic (confirm the subscription email once, and it keeps working across rebuilds)
+#   - the monthly AWS budget, which tracks spend across every demo in the month
 #
 #   cd infra/terraform/bootstrap && terraform init && terraform apply
 #
@@ -15,6 +18,17 @@ terraform {
 variable "aws_region" {
   type    = string
   default = "us-east-1"
+}
+
+variable "alert_email" {
+  description = "Receives budget warnings, alarms and the still-running reminder"
+  type        = string
+}
+
+variable "monthly_budget_usd" {
+  description = "Budget alert threshold. Alerts only: AWS doesn't stop anything when it's reached."
+  type        = number
+  default     = 10
 }
 
 provider "aws" {
@@ -87,6 +101,82 @@ resource "aws_s3_bucket_policy" "state" {
       Condition = { Bool = { "aws:SecureTransport" = "false" } }
     }]
   })
+}
+
+# ---------------------------------------------------------------------------------------------
+# Alerts topic. Not KMS-encrypted on purpose: CloudWatch alarms can't publish to a topic encrypted
+# with the AWS-managed SNS key, and these messages hold no sensitive data.
+# ---------------------------------------------------------------------------------------------
+
+resource "aws_sns_topic" "alerts" {
+  # checkov:skip=CKV_AWS_26:CloudWatch alarms can't publish to a topic using the AWS-managed key; messages contain no sensitive data.
+  name = "proplens-alerts"
+}
+
+resource "aws_sns_topic_subscription" "email" {
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = var.alert_email # AWS emails a confirmation link: click it once
+}
+
+resource "aws_sns_topic_policy" "alerts" {
+  arn = aws_sns_topic.alerts.arn
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AccountPublish"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
+        Action    = ["sns:Publish", "sns:GetTopicAttributes", "sns:Subscribe"]
+        Resource  = aws_sns_topic.alerts.arn
+      },
+      {
+        Sid       = "CloudWatchAlarms"
+        Effect    = "Allow"
+        Principal = { Service = "cloudwatch.amazonaws.com" }
+        Action    = "sns:Publish"
+        Resource  = aws_sns_topic.alerts.arn
+        Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
+      },
+    ]
+  })
+}
+
+resource "aws_budgets_budget" "monthly" {
+  name         = "proplens-monthly"
+  budget_type  = "COST"
+  limit_amount = tostring(var.monthly_budget_usd)
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 50
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.alert_email]
+  }
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 80
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.alert_email]
+  }
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = [var.alert_email]
+  }
+}
+
+output "alerts_topic_name" {
+  value = aws_sns_topic.alerts.name
 }
 
 output "state_bucket" {

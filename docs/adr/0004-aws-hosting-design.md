@@ -16,6 +16,7 @@ PropLens needs a public URL for reviewers, on AWS, built with Terraform, for abo
 - **Previews are website-only**: `/previews/pr-<n>/` on the same CloudFront distribution, against the production API. A per-PR API would cost about $10/month per open PR.
 
 ## Consequences
+- **Run on demand, not 24/7.** `demo-up.sh` builds the stack for a demo and `demo-down.sh` deletes it on a timer. Things that should persist (state bucket, alert email topic, monthly budget) live in the bootstrap stack and cost nothing. An EventBridge schedule emails "still running" every 2 hours while the stack exists.
 - Estimated cost while running, us-east-1: ALB ≈ $17 + its 2 public IPs ≈ $7; RDS ≈ $12 + storage ≈ $2.50; API task ≈ $7 + its public IP ≈ $3.70; worker ≈ $1; Secrets Manager $0.40; CloudWatch, ECR, S3, CloudFront ≈ $1–3. **≈ $50–55/month**, or less when torn down between interviews (`allow_teardown = true`, `terraform destroy`; rebuild takes ~15 minutes).
 - CloudFront → ALB traffic is HTTP because there's no custom domain to put a certificate on. Viewers always use HTTPS. **Upgrade path:** register a domain, add ACM certificates, switch the origin to HTTPS-only.
 - Single AZ database and one API task: a zone outage takes the app down. **Upgrade path:** Multi-AZ RDS, two tasks across zones (≈ +$20/month).
