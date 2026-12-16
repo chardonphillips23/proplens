@@ -1,0 +1,137 @@
+name: Deploy
+
+# Runs after CI passes on main (or by hand from the Actions tab).
+# Does nothing until the AWS stack exists and its outputs are saved as repository variables
+# (infra/scripts/set-github-variables.sh), so pushing before Stage 4 is set up is harmless.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time; a newer push waits instead of cancelling a rollout halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  api:
+    name: API · build, migrate, blue/green rollout
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04-arm # native ARM64 build for Graviton Fargate tasks
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    permissions:
+      contents: read
+      id-token: write # lets the job exchange a GitHub OIDC token for short-lived AWS credentials
+    env:
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      ECS_API_SERVICE: ${{ vars.ECS_API_SERVICE }}
+      ECS_API_TASK_FAMILY: ${{ vars.ECS_API_TASK_FAMILY }}
+      ECS_WORKER_TASK_FAMILY: ${{ vars.ECS_WORKER_TASK_FAMILY }}
+      ECS_SUBNETS: ${{ vars.ECS_SUBNETS }}
+      ECS_SECURITY_GROUP: ${{ vars.ECS_SECURITY_GROUP }}
+      ECS_LOG_GROUP: ${{ vars.ECS_LOG_GROUP }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image (tagged with the commit SHA)
+        run: |
+          image="${{ vars.ECR_REPOSITORY_URL }}:${SHA}"
+          if aws ecr describe-images --repository-name "${image##*/}" --image-ids imageTag="$SHA" >/dev/null 2>&1; then
+            echo "Image for $SHA already exists; reusing it."
+          else
+            docker build --platform linux/arm64 -t "$image" ./api
+            docker push "$image"
+          fi
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+
+      - name: Migrate database, then roll out the API
+        run: infra/scripts/ecs.sh deploy "$IMAGE"
+
+  web:
+    name: Web · build and publish to CloudFront
+    needs: api # new UI goes live only once the API it talks to is live
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build
+        working-directory: web
+        env:
+          VITE_API_URL: /api
+        run: |
+          npm ci
+          npm run build
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Upload to S3
+        working-directory: web/dist
+        env:
+          BUCKET: ${{ vars.SITE_BUCKET }}
+        run: |
+          # Hashed assets never change, so browsers may cache them for a year.
+          aws s3 sync assets "s3://$BUCKET/assets" --cache-control "public,max-age=31536000,immutable" \
+            --exclude "*.mjs"
+          # The map's web worker is an ES module; browsers refuse to run it without a JavaScript MIME type.
+          aws s3 cp assets "s3://$BUCKET/assets" --recursive --exclude "*" --include "*.mjs" \
+            --content-type "text/javascript" --cache-control "public,max-age=31536000,immutable"
+          # Everything else (index.html, favicon) must be re-checked on every visit.
+          aws s3 sync . "s3://$BUCKET" --exclude "assets/*" --cache-control "no-cache"
+          # Remove stale top-level files. Old hashed assets stay, so a visitor still on the previous
+          # index.html can finish loading; previews are never touched.
+          aws s3 sync . "s3://$BUCKET" --delete --exclude "previews/*" --exclude "assets/*" --size-only
+
+      - name: Refresh CloudFront
+        run: |
+          aws cloudfront create-invalidation --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/" "/index.html" "/favicon.svg" --query Invalidation.Id --output text
+
+      - name: Smoke test the live site
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          for _ in $(seq 1 10); do
+            if curl -fsS "$SITE_URL/api/health" && curl -fsS -o /dev/null "$SITE_URL/"; then
+              echo; echo "Live: $SITE_URL"; exit 0
+            fi
+            sleep 10
+          done
+          echo "The site or API did not respond" >&2
+          exit 1

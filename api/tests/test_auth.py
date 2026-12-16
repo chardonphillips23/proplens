@@ -59,3 +59,22 @@ def test_login_is_rate_limited(client):
 def test_me_requires_valid_token(client):
     assert client.get("/auth/me").status_code == 401
     assert client.get("/auth/me", headers=auth_header("not-a-real-token")).status_code == 401
+
+
+def test_demo_login_disabled_by_default(client):
+    assert client.post("/auth/demo").status_code == 404
+
+
+def test_demo_login_when_enabled(client, db, monkeypatch):
+    from app.config import get_settings
+    from app.seed import ensure_demo_user
+
+    monkeypatch.setattr(get_settings(), "demo_login_enabled", True)
+    assert client.post("/auth/demo").status_code == 503  # demo account not created yet
+
+    ensure_demo_user(db)
+    db.commit()
+    res = client.post("/auth/demo")
+    assert res.status_code == 200
+    me = client.get("/auth/me", headers=auth_header(res.json()["access_token"]))
+    assert me.json()["email"] == "demo@proplens.dev"

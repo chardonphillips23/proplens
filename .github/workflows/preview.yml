@@ -1,0 +1,95 @@
+name: Preview
+
+# Every pull request gets its own copy of the website at <site>/previews/pr-<number>/,
+# talking to the production API. Closing the PR deletes it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  PREVIEW_PATH: previews/pr-${{ github.event.pull_request.number }}
+
+jobs:
+  publish:
+    name: Publish website preview
+    # Same-repository PRs only: forks don't get AWS access.
+    if: >-
+      github.event.action != 'closed' &&
+      vars.AWS_PREVIEW_ROLE_ARN != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write # to comment the preview link
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build for the preview path
+        working-directory: web
+        env:
+          VITE_API_URL: /api
+          VITE_BASE: /${{ env.PREVIEW_PATH }}/
+        run: |
+          npm ci
+          npm run build
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PREVIEW_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Upload
+        working-directory: web/dist
+        env:
+          DEST: s3://${{ vars.SITE_BUCKET }}/${{ env.PREVIEW_PATH }}
+        run: |
+          aws s3 sync . "$DEST" --delete --exclude "*.mjs" --cache-control "no-cache"
+          aws s3 cp . "$DEST" --recursive --exclude "*" --include "*.mjs" \
+            --content-type "text/javascript" --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/${PREVIEW_PATH}/*" --query Invalidation.Id --output text
+
+      - name: Comment the link on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ vars.SITE_URL }}/${{ env.PREVIEW_PATH }}/
+        run: |
+          body="Preview of this pull request: $URL (commit ${GITHUB_SHA::7}). Uses the production API with sample data."
+          gh pr comment "${{ github.event.pull_request.number }}" --repo "$GITHUB_REPOSITORY" --edit-last --body "$body" \
+            || gh pr comment "${{ github.event.pull_request.number }}" --repo "$GITHUB_REPOSITORY" --body "$body"
+
+  remove:
+    name: Remove website preview
+    if: >-
+      github.event.action == 'closed' &&
+      vars.AWS_PREVIEW_ROLE_ARN != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PREVIEW_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Delete preview files
+        run: |
+          aws s3 rm "s3://${{ vars.SITE_BUCKET }}/${PREVIEW_PATH}" --recursive
+          aws cloudfront create-invalidation --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/${PREVIEW_PATH}/*" --query Invalidation.Id --output text

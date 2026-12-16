@@ -8,9 +8,14 @@ from app.routers import auth, health, listings, saved_searches
 
 settings = get_settings()
 
+prefix = settings.api_prefix.rstrip("/")
+
 app = FastAPI(
     title="PropLens API",
-    version="0.2.0",
+    version="0.4.0",
+    docs_url=f"{prefix}/docs",
+    redoc_url=None,
+    openapi_url=f"{prefix}/openapi.json",
     description="Map-based home search with comparable sales and saved-search alerts. "
     "All listing and sales data is generated sample data.",
 )
@@ -23,7 +28,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
-app.include_router(health.router)
-app.include_router(auth.router)
-app.include_router(listings.router)
-app.include_router(saved_searches.router)
+app.include_router(health.router, prefix=prefix)
+app.include_router(auth.router, prefix=prefix)
+app.include_router(listings.router, prefix=prefix)
+app.include_router(saved_searches.router, prefix=prefix)

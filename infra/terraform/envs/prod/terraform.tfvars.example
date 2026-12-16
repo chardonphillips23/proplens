@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+alert_email        = "you@example.com"
+monthly_budget_usd = 60
+
+# First apply only: no API image exists yet, so start with zero tasks. Then set back to 1.
+api_desired_count = 0
+
+# Only when you're about to run terraform destroy:
+# allow_teardown = true

@@ -13,7 +13,11 @@ PropLens is a map-based home search with comps and an investment calculator. It 
 - `api/app/` — FastAPI app. `routers/` = HTTP layer only, `services/` = business logic, `models.py` = tables, `schemas.py` = request/response models.
 - `api/alembic/` — migrations. Never change the database by hand.
 - `api/tests/` — pytest. Tests run against a real PostGIS database.
-- `docs/adr/` — architecture decision records.
+- `web/src/` — React app. `lib/` = API client, money math, URL state (unit-tested); `components/` = UI; `auth/` = sign-in state.
+- `infra/terraform/` — `bootstrap/` (state bucket), `modules/` (network, database, ecr, app, web, github_oidc, monitoring), `envs/prod/`.
+- `infra/scripts/ecs.sh` — release (`deploy <image>`) and one-off commands (`run <cmd>`) on ECS.
+- `.github/workflows/` — `ci.yml`, `deploy.yml` (after CI on main), `preview.yml` (per-PR website).
+- `docs/adr/` — architecture decision records. `docs/DEPLOY.md` — AWS runbook.
 
 ## Commands
 - Run everything: `docker compose up --build`
@@ -21,6 +25,9 @@ PropLens is a map-based home search with comps and an investment calculator. It 
 - Run tests: `cd api && pytest`
 - Lint: `cd api && ruff check .`
 - New migration: `cd api && alembic revision -m "describe change"`
+- Website: `cd web && npm run dev` (then `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`)
+- Infra checks: `cd infra/terraform && terraform fmt -recursive -check && checkov -d . --framework terraform`
+- Never run `terraform apply` or `destroy` for the user; show the plan and let them run it.
 
 ## Rules
 1. Business logic lives in `services/`, never in routers.

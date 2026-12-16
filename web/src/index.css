@@ -1,0 +1,71 @@
+@import 'tailwindcss';
+
+/* PropLens design tokens, matching the banner and screen designs. */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  --color-ocean-50: #f0f9ff;
+  --color-ocean-100: #e0f2fe;
+  --color-ocean-200: #bae6fd;
+  --color-ocean-600: #0284c7;
+  --color-ocean-700: #0369a1;
+  --color-ocean-800: #075985;
+  --color-ocean-900: #0c4a6e;
+
+  --color-coral-100: #ffe4e6;
+  --color-coral-400: #fb7185;
+  --color-coral-600: #e11d48;
+  --color-coral-800: #9f1239;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: #0f172a;
+  background: #ffffff;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Visible keyboard focus everywhere. */
+:focus-visible {
+  outline: 3px solid #0369a1;
+  outline-offset: 2px;
+}
+
+/* Price pins on the map are real buttons (keyboard accessible); style them here. */
+.price-pin {
+  font: 700 13px/1 var(--font-sans);
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid #bae6fd;
+  background: #ffffff;
+  color: #0c4a6e;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 0.18);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 120ms ease;
+}
+.price-pin:hover,
+.price-pin.is-hovered {
+  transform: scale(1.08);
+  border-color: #0369a1;
+}
+.price-pin.is-selected {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .price-pin {
+    transition: none;
+  }
+}

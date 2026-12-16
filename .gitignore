@@ -20,6 +20,8 @@ dist/
 *.tfstate
 *.tfstate.*
 *.tfvars
+!*.tfvars.example
+crash.log
 
 # OS / editors
 .DS_Store

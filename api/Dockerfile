@@ -17,7 +17,7 @@ RUN pip install --no-cache-dir /wheels/* && rm -rf /wheels
 # Run as a non-root user
 RUN useradd --create-home --uid 10001 appuser
 COPY --chown=appuser:appuser . .
-USER appuser
+USER 10001
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

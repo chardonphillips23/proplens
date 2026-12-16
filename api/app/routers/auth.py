@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import User
@@ -13,6 +14,17 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _client_ip(request: Request) -> str:
+    """The caller's IP, used to key the login rate limiter.
+
+    Behind CloudFront and the load balancer, request.client is the load balancer. CloudFront sets
+    CloudFront-Viewer-Address ("ip:port") itself, so clients can't forge it, and the load balancer only
+    accepts requests that came through CloudFront. Trust it only when CLIENT_IP_HEADER names it.
+    """
+    header = get_settings().client_ip_header
+    if header:
+        value = request.headers.get(header)
+        if value:
+            return value.rsplit(":", 1)[0] if ":" in value else value
     return request.client.host if request.client else "unknown"
 
 
@@ -40,6 +52,26 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -
     # doesn't reveal which emails have accounts.
     if not verify_password(body.password, user.password_hash if user else None):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Email or password is incorrect.")
+    token, expires_in = create_access_token(user.id)
+    return TokenResponse(access_token=token, expires_in=expires_in)
+
+
+@router.post("/demo", response_model=TokenResponse)
+def demo_login(request: Request, db: Session = Depends(get_db)) -> TokenResponse:
+    """Sign in as the shared demo account without a password.
+
+    Lets a recruiter try saved searches in one click, without the demo
+    password ever being shipped in the website's code. Disabled unless
+    DEMO_LOGIN_ENABLED=true, and shares the login rate limit.
+    """
+    settings = get_settings()
+    if not settings.demo_login_enabled:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Demo sign-in is not enabled.")
+    if not login_limiter.allow(f"demo:{_client_ip(request)}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many sign-in attempts. Try again in a minute.")
+    user = db.scalar(select(User).where(User.email == settings.demo_email.lower()))
+    if user is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The demo account hasn't been created yet.")
     token, expires_in = create_access_token(user.id)
     return TokenResponse(access_token=token, expires_in=expires_in)
 
